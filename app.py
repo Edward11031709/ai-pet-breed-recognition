@@ -204,8 +204,13 @@ def predict(image):
     breed_probs = F.softmax(breed_model(x.unsqueeze(0).to(device)), dim=1)[0].cpu().numpy()
     top_idx = np.argsort(breed_probs)[::-1][:5]
     top5 = {breed_display(int(i)): float(breed_probs[i]) for i in top_idx}
-    cat_prob = float(breed_probs[CAT_INDICES].sum())
-    species_text = (f"### 貓的機率 {cat_prob:.1%}｜狗的機率 {1 - cat_prob:.1%}\n"
+    # 貓狗機率校正：貓 12 種、狗 25 種，直接加總會讓狗占便宜，
+    # 除以品種數再正規化，假設貓狗先驗各半。
+    cat_raw = float(breed_probs[CAT_INDICES].sum())
+    cat_adj = cat_raw / len(CAT_INDICES)
+    dog_adj = (1 - cat_raw) / (len(BREED_NAMES_EN) - len(CAT_INDICES))
+    cat_prob = cat_adj / (cat_adj + dog_adj)
+    species_text = (f"### 貓的機率 {cat_prob:.1%}｜狗的機率 {1 - cat_prob:.1%}（品種數校正）\n"
                     f"最像：**{breed_display(int(top_idx[0]))}**（{breed_probs[top_idx[0]]:.1%}）")
 
     # 視覺化：圈選框與遮罩疊圖
