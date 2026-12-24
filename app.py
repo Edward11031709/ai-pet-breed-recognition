@@ -26,7 +26,9 @@ GITHUB_RELEASE_TAG = "model-v1"
 BACKGROUND_ALPHA = 0.18
 BORDER_WEIGHT = 0.85
 CROP_MARGIN = 0.12
-OTHER_THRESHOLD = 0.35  # Top-1 品種機率低於此值，判定為清單外的其他貓/其他狗
+OTHER_SIM_THRESHOLD = 0.88   # 與最近品種特徵中心的相似度門檻
+OTHER_PROB_THRESHOLD = 0.60  # 搭配 Top-1 機率門檻判定其他貓/其他狗
+OTHER_SIM_HARD = 0.82        # 相似度低於此值直接判定其他貓/其他狗
 IMAGENET_MEAN = [0.485, 0.456, 0.406]
 IMAGENET_STD = [0.229, 0.224, 0.225]
 
@@ -123,6 +125,14 @@ breed_model.load_state_dict(breed_ckpt["model_state_dict"])
 breed_model.eval()
 
 BREED_NAMES_EN = breed_ckpt["classes_en"]
+
+# 品種特徵中心（開放集判定用）：從 GitHub repo 下載
+proto_path = MODEL_DIR / "breed_prototypes.npz"
+if not proto_path.exists() or proto_path.stat().st_size == 0:
+    urllib.request.urlretrieve(
+        f"https://raw.githubusercontent.com/{GITHUB_OWNER}/{GITHUB_REPO}/main/breed_prototypes.npz",
+        proto_path)
+PROTOTYPES = np.load(proto_path)["prototypes"]  # 37 x 512
 BACKGROUND_ALPHA = breed_ckpt.get("background_alpha", BACKGROUND_ALPHA)
 CROP_MARGIN = breed_ckpt.get("crop_margin", CROP_MARGIN)
 
@@ -203,6 +213,14 @@ def predict(image):
     # ③ 品種分類
     x = TF.normalize(TF.to_tensor(focused), IMAGENET_MEAN, IMAGENET_STD)
     breed_probs = F.softmax(breed_model(x.unsqueeze(0).to(device)), dim=1)[0].cpu().numpy()
+    # 特徵中心相似度（開放集判定）
+    with torch.no_grad():
+        feat = breed_model.conv1(x.unsqueeze(0).to(device))
+        feat = breed_model.maxpool(breed_model.relu(breed_model.bn1(feat)))
+        feat = breed_model.layer4(breed_model.layer3(breed_model.layer2(breed_model.layer1(feat))))
+        emb = breed_model.avgpool(feat).flatten(1)[0].cpu().numpy()
+    emb = emb / (np.linalg.norm(emb) + 1e-8)
+    max_sim = float((PROTOTYPES @ emb).max())
     top_idx = np.argsort(breed_probs)[::-1][:5]
     top5 = {breed_display(int(i)): float(breed_probs[i]) for i in top_idx}
     # 貓狗機率校正：貓 12 種、狗 25 種，直接加總會讓狗占便宜，
@@ -212,7 +230,7 @@ def predict(image):
     dog_adj = (1 - cat_raw) / (len(BREED_NAMES_EN) - len(CAT_INDICES))
     cat_prob = cat_adj / (cat_adj + dog_adj)
     top_prob = float(breed_probs[top_idx[0]])
-    if top_prob < OTHER_THRESHOLD:
+    if (max_sim < OTHER_SIM_THRESHOLD and top_prob < OTHER_PROB_THRESHOLD) or max_sim < OTHER_SIM_HARD:
         other_label = "其他貓" if cat_prob >= 0.5 else "其他狗"
         verdict = (f"判定：**{other_label}**（不在 37 種清單內，"
                    f"最接近的品種是 {breed_display(int(top_idx[0]))} {top_prob:.1%}）")
