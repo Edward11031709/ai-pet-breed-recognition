@@ -237,6 +237,11 @@ with gr.Blocks(title="AI 寵物辨識師") as demo:
         "成績：品種 test Top-1 89.6%（理想遮罩）／端到端 85.6%，貓狗分辨 99.5%。"
         "只能辨識 Oxford-IIIT Pet 的 37 種品種，混種會歸到最接近的品種，請參考 Top-5。"
     )
+    cat_list = "、".join(breed_display(i) for i in CAT_INDICES)
+    dog_list = "、".join(breed_display(i) for i in range(len(BREED_NAMES_EN))
+                         if i not in CAT_INDICES)
+    with gr.Accordion("可辨識的 37 種品種（點開查看）", open=False):
+        gr.Markdown(f"**貓（12 種）**：{cat_list}\n\n**狗（25 種）**：{dog_list}")
     with gr.Row():
         with gr.Column():
             input_image = gr.Image(type="pil", label="上傳寵物照片")
