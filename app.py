@@ -26,6 +26,7 @@ GITHUB_RELEASE_TAG = "model-v1"
 BACKGROUND_ALPHA = 0.18
 BORDER_WEIGHT = 0.85
 CROP_MARGIN = 0.12
+OTHER_THRESHOLD = 0.35  # Top-1 品種機率低於此值，判定為清單外的其他貓/其他狗
 IMAGENET_MEAN = [0.485, 0.456, 0.406]
 IMAGENET_STD = [0.229, 0.224, 0.225]
 
@@ -210,8 +211,15 @@ def predict(image):
     cat_adj = cat_raw / len(CAT_INDICES)
     dog_adj = (1 - cat_raw) / (len(BREED_NAMES_EN) - len(CAT_INDICES))
     cat_prob = cat_adj / (cat_adj + dog_adj)
+    top_prob = float(breed_probs[top_idx[0]])
+    if top_prob < OTHER_THRESHOLD:
+        other_label = "其他貓" if cat_prob >= 0.5 else "其他狗"
+        verdict = (f"判定：**{other_label}**（不在 37 種清單內，"
+                   f"最接近的品種是 {breed_display(int(top_idx[0]))} {top_prob:.1%}）")
+    else:
+        verdict = f"最像：**{breed_display(int(top_idx[0]))}**（{top_prob:.1%}）"
     species_text = (f"### 貓的機率 {cat_prob:.1%}｜狗的機率 {1 - cat_prob:.1%}（品種數校正）\n"
-                    f"最像：**{breed_display(int(top_idx[0]))}**（{breed_probs[top_idx[0]]:.1%}）")
+                    + verdict)
 
     # 視覺化：圈選框與遮罩疊圖
     boxed = image.copy()
@@ -241,7 +249,7 @@ with gr.Blocks(title="AI 寵物辨識師") as demo:
     dog_list = "、".join(breed_display(i) for i in range(len(BREED_NAMES_EN))
                          if i not in CAT_INDICES)
     with gr.Accordion("可辨識的 37 種品種（點開查看）", open=False):
-        gr.Markdown(f"**貓（12 種）**：{cat_list}\n\n**狗（25 種）**：{dog_list}")
+        gr.Markdown(f"**貓（12 種）**：{cat_list}\n\n**狗（25 種）**：{dog_list}\n\n另外還有 **其他貓** 與 **其他狗** 兩類：不在清單內的品種，若模型信心不足會歸到這兩類，仍會判斷是貓還是狗。")
     with gr.Row():
         with gr.Column():
             input_image = gr.Image(type="pil", label="上傳寵物照片")
