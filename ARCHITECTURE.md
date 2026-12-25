@@ -66,7 +66,7 @@ cat_prob = cat_adj / (cat_adj + dog_adj)
 
 | 元件 | 說明 |
 |---|---|
-| 訓練 notebook | `W10作業_第2組_品種辨識_GitHub版.ipynb`（Part 1 分割 + Part 2 品種） |
+| 訓練 notebook | `AI寵物辨識師_期末作業_品種辨識.ipynb`（分割 + 品種分類，獨立撰寫） |
 | 推論 notebook | `pet_breed_inference.ipynb`（含 Gradio 段落，全部在 Colab 內執行） |
 | Gradio app | `app.py` + `requirements.txt`（本機 / Hugging Face Spaces 備用） |
 | 模型存放 | GitHub Release `model-v1`：`resnet18_unet_pet.pth`（55 MB）、`pet_breed_resnet18.pth`（42.8 MB）、`breeds.json` |
